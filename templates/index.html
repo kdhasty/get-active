@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Get Active</title>
+<style>
+  :root { --bg:#f6f5f1; --card:#fff; --ink:#22261f; --muted:#6b7064; --line:#e4e2da;
+          --go:#2f7d4f; --normal:#b7791f; --easy:#3b6ea5; --accent:#2f7d4f; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#151714; --card:#1e211c; --ink:#ecebe4; --muted:#9aa093; --line:#30342d; }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; font:16px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--ink); }
+  main { max-width:860px; margin:0 auto; padding:20px 16px 60px; }
+  h1 { font-size:1.3rem; margin:0 0 4px; }
+  h2 { font-size:1rem; margin:0 0 12px; color:var(--muted); font-weight:600; text-transform:uppercase; letter-spacing:.04em; }
+  .sub { color:var(--muted); font-size:.85rem; margin-bottom:18px; }
+  .grid { display:grid; gap:14px; grid-template-columns:1fr; }
+  @media (min-width:720px) { .grid.two { grid-template-columns:1fr 1fr; } }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:18px; }
+  .call { border-left:6px solid var(--go); }
+  .call.normal { border-left-color:var(--normal); } .call.easy { border-left-color:var(--easy); }
+  .call .title { font-size:1.4rem; font-weight:700; margin-bottom:4px; }
+  .call ul { margin:10px 0 0; padding-left:18px; color:var(--muted); font-size:.92rem; }
+  .big { font-size:2.2rem; font-weight:700; line-height:1; }
+  .bar { height:12px; background:var(--line); border-radius:99px; overflow:hidden; margin:12px 0 6px; }
+  .bar > div { height:100%; background:var(--accent); border-radius:99px; }
+  .muted { color:var(--muted); font-size:.9rem; }
+  table { width:100%; border-collapse:collapse; font-size:.92rem; }
+  td { padding:6px 4px; border-bottom:1px solid var(--line); }
+  td.r { text-align:right; white-space:nowrap; }
+  form { display:grid; gap:10px; grid-template-columns:1fr 1fr; }
+  form .full { grid-column:1 / -1; }
+  label { font-size:.8rem; color:var(--muted); display:block; margin-bottom:3px; }
+  input, select, textarea { width:100%; font:inherit; padding:8px 10px; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--ink); }
+  button { grid-column:1 / -1; font:inherit; font-weight:600; padding:10px; border:0; border-radius:10px; background:var(--accent); color:#fff; cursor:pointer; }
+  canvas { max-height:220px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Get Active</h1>
+  <div class="sub">{{ today.strftime("%A, %B %d") }}{% if last_sync %} · data synced {{ last_sync.replace("T", " ")[:16] }}{% endif %}
+    <form method="post" action="sync" style="display:inline"><button style="display:inline;padding:2px 10px;font-size:.8rem;margin-left:6px">Sync now</button></form>
+    {% if syncing %}<div class="muted">Syncing in the background. Refresh in a minute or two.</div>{% endif %}</div>
+
+  <div class="grid">
+    <div class="card call {{ call.level }}">
+      <h2>Today</h2>
+      <div class="title">{{ call.title }}</div>
+      <div>{{ call.advice }}</div>
+      <ul>{% for n in call.notes %}<li>{{ n }}</li>{% endfor %}</ul>
+    </div>
+
+    <div class="grid two">
+      <div class="card">
+        <h2>This week · {{ week_plan.label }}</h2>
+        <div class="big">{{ week_minutes }}{% if target %}<span class="muted" style="font-size:1rem"> / {{ target }} min</span>{% endif %}</div>
+        {% if target %}
+        <div class="bar"><div style="width: {{ [100, (week_minutes / target * 100) | round] | min }}%"></div></div>
+        <div class="muted">
+          {% if week_minutes >= target %}Target reached. Extra is optional and easy.
+          {% else %}{{ target - week_minutes }} min to go, {{ days_left }} day{{ "" if days_left == 1 else "s" }} left after today.{% endif %}
+        </div>
+        {% endif %}
+        {% if steps_avg %}<div class="muted" style="margin-top:8px">Steps this week: {{ "{:,}".format(steps_avg) }} / day</div>{% endif %}
+      </div>
+
+      <div class="card">
+        <h2>Recent activity</h2>
+        <table>
+          {% for a in recent %}
+          <tr><td>{{ a.day[5:] }}</td><td>{{ a.name[:32] }}</td><td class="r">{{ a.minutes }} min</td></tr>
+          {% else %}<tr><td class="muted">Nothing yet.</td></tr>{% endfor %}
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Weekly minutes vs. plan</h2>
+      <canvas id="weeks"></canvas>
+    </div>
+
+    <div class="grid two">
+      <div class="card"><h2>Resting heart rate</h2><canvas id="rhr"></canvas></div>
+      <div class="card"><h2>Overnight HRV</h2><canvas id="hrv"></canvas></div>
+      <div class="card"><h2>Sleep score</h2><canvas id="sleep"></canvas></div>
+      <div class="card"><h2>Daily steps</h2><canvas id="steps"></canvas></div>
+    </div>
+
+    <div class="grid two">
+      <div class="card">
+        <h2>Log something</h2>
+        <form method="post" action="log">
+          <div><label>Date</label><input type="date" name="day" value="{{ today.isoformat() }}"></div>
+          <div><label>What</label>
+            <select name="kind">
+              <option>strength</option><option>stretching</option><option>walk</option>
+              <option>ride</option><option>other</option><option value="note">just a note</option>
+            </select></div>
+          <div><label>Minutes (if Garmin didn't record it)</label><input type="number" name="minutes" min="0" max="300" inputmode="numeric"></div>
+          <div><label>Energy (1-5)</label><input type="number" name="energy" min="1" max="5" inputmode="numeric"></div>
+          <div><label>Mood (1-5)</label><input type="number" name="mood" min="1" max="5" inputmode="numeric"></div>
+          <div class="full"><label>Note</label><textarea name="note" rows="2" placeholder="How did it feel? Anything sore?"></textarea></div>
+          <button type="submit">Save</button>
+        </form>
+      </div>
+      <div class="card">
+        <h2>Your log</h2>
+        <table>
+          {% for day, kind, minutes, energy, mood, note in log %}
+          <tr><td>{{ day[5:] }}</td><td>{{ kind }}{% if note %}<div class="muted">{{ note }}</div>{% endif %}</td>
+              <td class="r">{% if minutes %}{{ minutes }} min{% endif %}{% if mood %}<div class="muted">mood {{ mood }}</div>{% endif %}</td></tr>
+          {% else %}<tr><td class="muted">Strength sessions, stretching and how you felt go here.</td></tr>{% endfor %}
+        </table>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script>
+  const T = {{ trends | safe }};
+  const W = {{ weeks | tojson }};
+  const css = getComputedStyle(document.documentElement);
+  const ink = css.getPropertyValue('--muted').trim(), grid = css.getPropertyValue('--line').trim();
+  Chart.defaults.color = ink; Chart.defaults.borderColor = grid;
+  Chart.defaults.plugins.legend.display = false;
+  const line = (id, data, color) => new Chart(document.getElementById(id), {
+    type: 'line',
+    data: { labels: T.labels, datasets: [{ data, borderColor: color, backgroundColor: color,
+            spanGaps: true, pointRadius: 2, borderWidth: 2, tension: .3 }] },
+    options: { scales: { x: { ticks: { maxTicksLimit: 6 } } } }
+  });
+  line('rhr', T.rhr, '#c2553d'); line('hrv', T.hrv, '#3b6ea5');
+  line('sleep', T.sleep, '#7a5ea8'); line('steps', T.steps, '#2f7d4f');
+  new Chart(document.getElementById('weeks'), {
+    data: { labels: W.map(w => w.label), datasets: [
+      { type: 'bar', label: 'Minutes', data: W.map(w => w.minutes), backgroundColor: '#2f7d4f', borderRadius: 4 },
+      { type: 'line', label: 'Target', data: W.map(w => w.target), borderColor: '#b7791f', borderDash: [5, 4],
+        pointRadius: 0, borderWidth: 2, spanGaps: true }
+    ]},
+    options: { plugins: { legend: { display: true } } }
+  });
+</script>
+</body>
+</html>
