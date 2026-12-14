@@ -18,5 +18,6 @@ for f in sorted(src.glob("*.csv")):
         w = csv.DictWriter(fh, fieldnames=cols, extrasaction="ignore")
         w.writeheader()
         w.writerows(rows)
-if (src / "sync_state.json").exists():
-    shutil.copy(src / "sync_state.json", dst / "sync_state.json")
+for name in ("sync_state.json", "hr_zones.json"):
+    if (src / name).exists():
+        shutil.copy(src / name, dst / name)

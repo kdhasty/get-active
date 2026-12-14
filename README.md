@@ -21,5 +21,5 @@ readable only by root and the app's service user.
     systemctl status active-web           # is the dashboard running?
     systemctl start active-sync           # sync right now
     journalctl -u active-sync -n 30       # last sync's output
-    nano /var/lib/active/plan.json        # edit weekly targets
+    nano /opt/active/app/plan.py          # weekly sessions and strength workouts
     cd /opt/active/app && git pull && systemctl restart active-web   # update the app

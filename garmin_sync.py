@@ -311,6 +311,10 @@ def main():
     for name in DATASETS:
         sync_range_dataset(api, name, start, today)
     sync_activities(api, start, today)
+    zones = api.get("/biometric-service/heartRateZones/v2")
+    if zones is not None:
+        (DATA / "hr_zones.json").write_text(json.dumps(zones, indent=1), encoding="utf-8")
+        log("  heart-rate zones saved")
 
     state["last_synced"] = today.isoformat()
     state["last_run"] = dt.datetime.now().isoformat(timespec="seconds")

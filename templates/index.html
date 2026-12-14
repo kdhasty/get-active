@@ -36,6 +36,20 @@
   input, select, textarea { width:100%; font:inherit; padding:8px 10px; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--ink); }
   button { grid-column:1 / -1; font:inherit; font-weight:600; padding:10px; border:0; border-radius:10px; background:var(--accent); color:#fff; cursor:pointer; }
   canvas { max-height:220px; }
+  .stats { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; margin:4px 0; }
+  .stats .big { font-size:1.8rem; } .stats .muted { font-size:.8rem; }
+  .note { background:var(--bg); border-radius:8px; padding:8px 12px; margin:12px 0 4px; font-size:.92rem; }
+  .small { font-size:.8rem; }
+  ul.checks { list-style:none; padding:0; margin:12px 0; }
+  ul.checks li { display:flex; justify-content:space-between; align-items:flex-start; gap:10px; padding:10px 2px; border-bottom:1px solid var(--line); }
+  ul.checks label { display:flex; gap:12px; align-items:flex-start; cursor:pointer; color:var(--ink); font-size:1rem; margin:0; }
+  ul.checks label > span { display:flex; flex-direction:column; gap:2px; }
+  ul.checks input { width:22px; height:22px; margin-top:2px; flex:none; accent-color:var(--accent); }
+  ul.checks li.done b { text-decoration:line-through; text-decoration-color:var(--muted); }
+  .tag { font-size:.75rem; background:var(--bg); border:1px solid var(--line); border-radius:99px; padding:2px 8px; white-space:nowrap; color:var(--muted); }
+  .rules { margin:0 0 8px; padding-left:18px; color:var(--muted); font-size:.88rem; }
+  details { border-top:1px solid var(--line); padding-top:10px; margin-top:10px; }
+  summary { cursor:pointer; font-weight:600; }
 </style>
 </head>
 <body>
@@ -53,28 +67,89 @@
       <ul>{% for n in call.notes %}<li>{{ n }}</li>{% endfor %}</ul>
     </div>
 
-    <div class="grid two">
-      <div class="card">
-        <h2>This week · {{ week_plan.label }}</h2>
-        <div class="big">{{ week_minutes }}{% if target %}<span class="muted" style="font-size:1rem"> / {{ target }} min</span>{% endif %}</div>
-        {% if target %}
-        <div class="bar"><div style="width: {{ [100, (week_minutes / target * 100) | round] | min }}%"></div></div>
-        <div class="muted">
-          {% if week_minutes >= target %}Target reached. Extra is optional and easy.
-          {% else %}{{ target - week_minutes }} min to go, {{ days_left }} day{{ "" if days_left == 1 else "s" }} left after today.{% endif %}
-        </div>
-        {% endif %}
-        {% if steps_avg %}<div class="muted" style="margin-top:8px">Steps this week: {{ "{:,}".format(steps_avg) }} / day</div>{% endif %}
-      </div>
+    {% set wk = shown.week if shown else None %}
+    <div class="card" id="week">
+      {% if status %}
+        <h2>This week · Week {{ status.number }} of {{ status.of }} · {{ wk.label }}</h2>
+      {% elif preview %}
+        <h2>Your plan starts Monday, {{ preview_date }}</h2>
+      {% else %}
+        <h2>This week</h2>
+      {% endif %}
 
-      <div class="card">
-        <h2>Recent activity</h2>
-        <table>
-          {% for a in recent %}
-          <tr><td>{{ a.day[5:] }}</td><td>{{ a.name[:32] }}</td><td class="r">{{ a.minutes }} min</td></tr>
-          {% else %}<tr><td class="muted">Nothing yet.</td></tr>{% endfor %}
-        </table>
+      <div class="stats">
+        <div><div class="big">{{ week_minutes }}</div><div class="muted">minutes done {{ "this week" if status else "this week (before the plan)" }}</div></div>
+        {% if wk %}<div><div class="big">{{ wk.minutes }}</div><div class="muted">minute goal {{ "this week" if status else "for week 1" }}</div></div>{% endif %}
+        {% if status %}<div><div class="big">{{ status.done_count }}/{{ status.sessions|length }}</div><div class="muted">sessions checked off</div></div>{% endif %}
       </div>
+      {% if status %}
+        <div class="bar"><div style="width: {{ [100, (week_minutes / wk.minutes * 100) | round] | min }}%"></div></div>
+        <div class="muted">
+          {% if week_minutes >= wk.minutes %}Goal reached. Anything more this week is optional and should be easy.
+          {% else %}{{ wk.minutes - week_minutes }} min to go, {{ days_left }} day{{ "" if days_left == 1 else "s" }} left after today.{% endif %}
+        </div>
+      {% endif %}
+      {% if wk and wk.note %}<p class="note">{{ wk.note }}</p>{% endif %}
+
+      {% if shown %}
+      <ul class="checks">
+        {% for s in shown.sessions %}
+        <li class="{{ 'done' if s.done and status else '' }}">
+          <label>
+            <input type="checkbox" data-week="{{ (monday if status else preview_monday).isoformat() }}" data-key="{{ s.key }}"
+                   {% if s.done and status %}checked{% endif %}
+                   {% if not status or s.by.startswith('Garmin') %}disabled{% endif %}>
+            <span>
+              <b>{{ s.title }} · {{ s.minutes }} min</b>
+              <span class="muted">{{ s.how }}</span>
+              {% if s.kind == 'strength' and status %}<a class="muted" href="#strength-{{ s.workout }}">{{ s.ex_done }}/{{ s.ex_total }} exercises · open workout</a>{% endif %}
+            </span>
+          </label>
+          {% if s.by and status %}<span class="tag">{{ s.by }}</span>{% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+      <div class="muted small">Walks, rides and strength sessions recorded on your Garmin tick themselves off. Tick a box yourself
+        for anything you did without the watch. "Easy" means you can talk in full sentences; the heart-rate number is a ceiling,
+        not a goal. If you go over it on a hill, slow down.</div>
+      {% endif %}
+    </div>
+
+    <div class="card" id="strength">
+      <h2>Strength workouts{% if wk %} · {{ wk.sets }}{% endif %}</h2>
+      <ul class="rules">{% for r in strength_rules %}<li>{{ r }}</li>{% endfor %}</ul>
+      {% for w, exercises in strength.items() %}
+        {% set skey = 'strength-' ~ w %}
+        {% set sess = (shown.sessions | selectattr('key', 'equalto', skey) | list | first) if shown else None %}
+        <details id="strength-{{ w }}" {% if sess and not sess.done %}open{% endif %}>
+          <summary>Workout {{ w }}{% if sess and status %} · {{ sess.ex_done }}/{{ sess.ex_total }} done{% if sess.done %} ✓{% endif %}{% endif %}</summary>
+          <ul class="checks">
+            {% for e in exercises %}
+            {% set k = 'ex-' ~ w ~ '-' ~ e.id %}
+            <li class="{{ 'done' if k in ticked and status else '' }}">
+              <label>
+                <input type="checkbox" data-week="{{ (monday if status else preview_monday).isoformat() }}" data-key="{{ k }}"
+                       {% if k in ticked and status %}checked{% endif %} {% if not status %}disabled{% endif %}>
+                <span>
+                  <b>{{ e.name }}</b> <span class="muted">· {{ e.reps }}</span>
+                  <span class="muted">{{ e.how }}</span>
+                  <span class="small"><i>Easier:</i> {{ e.easier }} <i>Harder:</i> {{ e.harder }}</span>
+                </span>
+              </label>
+            </li>
+            {% endfor %}
+          </ul>
+        </details>
+      {% endfor %}
+    </div>
+
+    <div class="card">
+      <h2>Recent activity</h2>
+      <table>
+        {% for a in recent %}
+        <tr><td>{{ a.day[5:] }}</td><td>{{ a.name[:32] }}</td><td class="r">{{ a.minutes }} min{% if a.avg_hr %} · avg HR {{ a.avg_hr|int }}{% endif %}</td></tr>
+        {% else %}<tr><td class="muted">Nothing yet.</td></tr>{% endfor %}
+      </table>
     </div>
 
     <div class="card">
@@ -120,6 +195,15 @@
 </main>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script>
+  document.querySelectorAll('input[type=checkbox][data-key]').forEach(cb => cb.addEventListener('change', async () => {
+    cb.disabled = true;
+    await fetch('check', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ week: cb.dataset.week, key: cb.dataset.key, done: cb.checked }) });
+    const y = window.scrollY; sessionStorage.setItem('y', y); location.reload();
+  }));
+  const yy = sessionStorage.getItem('y'); if (yy) { window.scrollTo(0, +yy); sessionStorage.removeItem('y'); }
+</script>
 <script>
   const T = {{ trends | safe }};
   const W = {{ weeks | tojson }};
