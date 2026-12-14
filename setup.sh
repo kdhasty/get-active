@@ -121,7 +121,7 @@ cat > /etc/systemd/system/active-sync.timer <<EOF
 Description=Get Active - pull Garmin data a few times a day
 
 [Timer]
-OnCalendar=*-*-* 06:00,12:00,18:00,22:00
+OnCalendar=*-*-* 06,12,18,22:00:00
 Persistent=true
 RandomizedDelaySec=10min
 
