@@ -14,7 +14,7 @@ readable only by root and the app's service user.
 
 ## Install (as root on the droplet)
 
-    curl -fsSL https://raw.githubusercontent.com/__GH_USER__/get-active/main/setup.sh | bash
+    curl -fsSL https://raw.githubusercontent.com/kdhasty/get-active/main/setup.sh | bash
 
 ## Handy commands on the server
 

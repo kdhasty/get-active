@@ -4,7 +4,7 @@
 # Safe to run again: it keeps your data and skips steps that are already done.
 set -euo pipefail
 
-GH_USER="${GH_USER:-__GH_USER__}"
+GH_USER="${GH_USER:-kdhasty}"
 CODE_REPO="https://github.com/${GH_USER}/get-active.git"
 DATA_REPO_NAME="get-active-data"
 TZ_NAME="America/Los_Angeles"
